@@ -1,0 +1,8 @@
+mediapipe==0.10.21
+numpy<2
+streamlit
+
+# Note: mediapipe pulls in opencv-contrib-python itself (which provides
+# the same `cv2` module as opencv-python). Do NOT also install
+# opencv-python separately - the two packages conflict and can leave
+# a broken/partial `cv2` install.
