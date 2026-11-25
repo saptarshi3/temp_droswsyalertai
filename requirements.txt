@@ -1,6 +1,9 @@
 mediapipe==0.10.21
 numpy<2
 streamlit
+scikit-learn>=1.3
+pandas>=2.0
+scipy>=1.11
 
 # Note: mediapipe pulls in opencv-contrib-python itself (which provides
 # the same `cv2` module as opencv-python). Do NOT also install

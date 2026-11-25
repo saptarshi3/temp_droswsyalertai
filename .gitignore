@@ -21,3 +21,28 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Testing & logs
+.pytest_cache/
+*.log
+
+# Environment / Secrets
+.env
+.env.*
+
+# Datasets, raw videos, and experiment outputs
+dataset/
+experiments/
+*.mov
+*.MOV
+*.mp4
+*.avi
+
+# Non-runtime / training model checkpoints
+models/v2_full_baselines/
+models/v3_fold1_fold2_baselines/logistic_regression.pkl
+models/v3_fold1_fold2_baselines/xgboost.pkl
+models/pmtff_v2/pmtff_v2_mode2.npz
+models/pmtff_alert_calibrated.pkl
+models/pmtff_subject_independent.pkl
+models/xgboost_baseline.pkl

@@ -37,11 +37,12 @@ fixed number for everyone.
 
 ## Files
 
-- `detector.py` — the shared detection engine (used by both UIs below).
-- `cli.py` — zero-browser runner, opens a plain OpenCV window. The
-  fastest way to try it.
-- `app.py` — Streamlit web page with a live camera source picker and
-  on-screen metrics.
+- `detector.py` — shared CV + ML detection engine (`DriverMonitor`) with MediaPipe Face Mesh, iris tracking, `solvePnP` 3D head-pose axis projection, HUD overlays, and 30-second streaming ML inference.
+- `ml/inference_engine.py` — unified `ModelInferenceEngine` supporting the Random Forest baseline and PMTFF v2 models.
+- `ml/pmtff_v2/` — streaming 30-second feature aggregator, multi-scale dynamics extractor, cohort normalizer, temporal stabilizer, and PMTFF v2 model.
+- `cli.py` — CLI runner with `--source`, `--model`, `--overlay`, `--max-frames`, and `--headless` options.
+- `app.py` — Streamlit web dashboard with camera/demo-video picker, live annotated video stream, model & overlay selectors, and separate heuristic vs. ML telemetry.
+- `tests/` — unit and integration tests (`test_detector_stability.py`, `test_inference_engine.py`, `test_pmtff_v2.py`).
 
 ## Installation
 
