@@ -47,8 +47,8 @@ def main():
         help="Camera index (0 = webcam, 1 = external), video file path, or IP camera URL",
     )
     parser.add_argument(
-        "--model", choices=["random_forest", "pmtff_v2"], default="random_forest",
-        help="Active ML model for 30-second window inference (default: random_forest)",
+        "--model", choices=["causal_rf_v4", "pmtff_v3", "random_forest", "pmtff_v2"], default="causal_rf_v4",
+        help="Active ML model for 30-second window inference (default: causal_rf_v4)",
     )
     parser.add_argument(
         "--overlay", choices=["mesh_and_axes", "key_landmarks", "full_mesh", "eye_emphasis", "minimal"],

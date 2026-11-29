@@ -127,9 +127,12 @@ class DriverMonitor:
                 self.ml_model = ml_model
         elif auto_init_ml:
             try:
-                self.inference_engine = ModelInferenceEngine(model_type="random_forest")
+                self.inference_engine = ModelInferenceEngine(model_type="causal_rf_v4")
             except Exception:
-                self.inference_engine = None
+                try:
+                    self.inference_engine = ModelInferenceEngine(model_type="random_forest")
+                except Exception:
+                    self.inference_engine = None
         else:
             self.inference_engine = None
 
@@ -158,6 +161,7 @@ class DriverMonitor:
         self._last_tvec = None
         self._last_cam_matrix = None
         self._last_dist_coeffs = None
+        self._last_rq_pose = (0.0, 0.0, 0.0)
 
         self.last_status: Dict[str, Any] = {}
         self.latest_window_features: Optional[np.ndarray] = None
@@ -234,6 +238,7 @@ class DriverMonitor:
                         except Exception:
                             pass
 
+            ml_res_status = self.latest_ml_result.get("status") if self.latest_ml_result else None
             status = {
                 "state": "FACE_NOT_DETECTED",
                 "heuristic_status": "FACE_NOT_DETECTED",
@@ -244,10 +249,10 @@ class DriverMonitor:
                 "blink_rate": 0.0, "perclos": 0.0,
                 "drowsy_alert": False, "fatigue_warning": False,
                 "impairment_warning": False,
-                "ml_status": "PREDICTING" if self.latest_ml_result else ("ML_WARMING_UP" if self.inference_engine else "UNAVAILABLE"),
-                "ml_prediction": self.latest_ml_result["predicted_class_name"] if self.latest_ml_result else None,
-                "ml_probabilities": self.latest_ml_result["probabilities"] if self.latest_ml_result else None,
-                "ml_confidence": self.latest_ml_result["confidence"] if self.latest_ml_result else None,
+                "ml_status": ml_res_status if ml_res_status in ("PREDICTING", "UNABLE_TO_ASSESS") else ("ML_WARMING_UP" if self.inference_engine else "UNAVAILABLE"),
+                "ml_prediction": self.latest_ml_result.get("predicted_class_name") if ml_res_status == "PREDICTING" else None,
+                "ml_probabilities": self.latest_ml_result.get("probabilities") if ml_res_status == "PREDICTING" else None,
+                "ml_confidence": self.latest_ml_result.get("confidence") if ml_res_status == "PREDICTING" else None,
                 "ml_model_name": self.inference_engine.model_name if self.inference_engine else "None",
                 "ml_readiness": 1.0 if self.latest_ml_result else (self.feature_aggregator.get_window_progress(now)[2] if self.feature_aggregator else 0.0),
                 "ml_warmup_seconds": 30.0 if self.latest_ml_result else (round(self.feature_aggregator.get_window_progress(now)[0], 1) if self.feature_aggregator else 0.0),
@@ -268,11 +273,12 @@ class DriverMonitor:
 
         mar = _mouth_aspect_ratio(points)
         yaw, pitch, roll = self._head_pose(points, w, h)
+        rq_pitch, rq_yaw, rq_roll = self._last_rq_pose
 
-        # Streaming feature aggregation & ML inference
+        # Streaming feature aggregation & ML inference (uses RQDecomp3x3 Euler angles matching offline training)
         if self.feature_aggregator is not None:
             win_feat = self.feature_aggregator.add_frame(
-                timestamp=now, ear=ear, mar=mar, pitch=pitch, yaw=yaw, roll=roll, face_detected=True
+                timestamp=now, ear=ear, mar=mar, pitch=rq_pitch, yaw=rq_yaw, roll=rq_roll, face_detected=True
             )
             if win_feat is not None:
                 self.latest_window_features = win_feat
@@ -387,10 +393,15 @@ class DriverMonitor:
 
         # ML status decision
         if self.latest_ml_result is not None:
-            ml_status = "PREDICTING"
-            ml_pred = self.latest_ml_result["predicted_class_name"]
-            ml_probs = self.latest_ml_result["probabilities"]
-            ml_conf = self.latest_ml_result["confidence"]
+            ml_status = self.latest_ml_result.get("status", "PREDICTING")
+            if ml_status == "UNABLE_TO_ASSESS":
+                ml_pred = None
+                ml_probs = None
+                ml_conf = None
+            else:
+                ml_pred = self.latest_ml_result["predicted_class_name"]
+                ml_probs = self.latest_ml_result["probabilities"]
+                ml_conf = self.latest_ml_result["confidence"]
             ml_model_name = self.latest_ml_result["model_name"]
             ml_readiness = 1.0
             ml_warmup_sec = 30.0
@@ -469,6 +480,9 @@ class DriverMonitor:
         self._last_dist_coeffs = dist_coeffs
 
         rmat, _ = cv2.Rodrigues(rvec)
+        rq_angles, _, _, _, _, _ = cv2.RQDecomp3x3(rmat)
+        self._last_rq_pose = (float(rq_angles[0]), float(rq_angles[1]), float(rq_angles[2]))
+
         sy = np.sqrt(rmat[0, 0] ** 2 + rmat[1, 0] ** 2)
         pitch = np.degrees(np.arctan2(-rmat[2, 0], sy))
         yaw = np.degrees(np.arctan2(rmat[1, 0], rmat[0, 0]))
@@ -675,6 +689,14 @@ class DriverMonitor:
                 fill_w = int(bar_w * readiness)
                 if fill_w > 0:
                     cv2.rectangle(frame, (bar_x, bar_y), (bar_x + fill_w, bar_y + 12), (0, 220, 255), -1)
+
+            elif ml_status == "UNABLE_TO_ASSESS":
+                tq = status.get("tracking_quality", 0.0) * 100.0
+                cv2.putText(
+                    frame,
+                    f"ML Model: {ml_model} | UNABLE TO ASSESS (Tracking {tq:.0f}%)",
+                    (15, h - 22), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 140, 255), 1,
+                )
 
             else:
                 cv2.putText(frame, f"ML Model: {ml_model} | Status: Ready to track", (15, h - 22), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (180, 180, 180), 1)

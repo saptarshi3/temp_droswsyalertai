@@ -220,22 +220,33 @@ class StreamingFeatureAggregator:
                 float(np.percentile(np_arr, 90)),
             )
 
-        ear_stats = stats_6(ears, default_val=0.25)
-        mar_stats = stats_6(mars, default_val=0.30)
+        ear_stats = stats_6(ears, default_val=0.0)
+        mar_stats = stats_6(mars, default_val=0.0)
         pitch_stats = stats_6(pitches, default_val=0.0)
         yaw_stats = stats_6(yaws, default_val=0.0)
         roll_stats = stats_6(rolls, default_val=0.0)
 
-        # Nodding events: sudden cycle in pitch (> 8 deg deviation and return)
+        # Nodding events: match offline extractor (quick downward pitch dips < -15 deg)
         nodding_events = 0
-        if len(pitches) >= 5:
-            diffs = np.diff(pitches)
-            for k in range(len(diffs) - 1):
-                if diffs[k] > 4.0 and diffs[k + 1] < -4.0:
-                    nodding_events += 1
+        if len(pitches) > 10:
+            nodding_events = int(np.sum(np.diff(pitches) < -15.0))
 
-        # Head sway metric: overall kinematic variance
-        head_sway = pitch_stats[1] + yaw_stats[1] + roll_stats[1]
+        # Head sway metric: mean absolute angular velocity (deg/s) matching offline extractor
+        valid_frames = [
+            f for f in frames
+            if f["face_detected"] and not (np.isnan(f["pitch"]) or np.isnan(f["yaw"]) or np.isnan(f["roll"]))
+        ]
+        if len(valid_frames) >= 2:
+            p_vels, y_vels, r_vels = [0.0], [0.0], [0.0]
+            for k in range(1, len(valid_frames)):
+                dt = valid_frames[k]["t"] - valid_frames[k - 1]["t"]
+                if dt > 0:
+                    p_vels.append(abs((valid_frames[k]["pitch"] - valid_frames[k - 1]["pitch"]) / dt))
+                    y_vels.append(abs((valid_frames[k]["yaw"] - valid_frames[k - 1]["yaw"]) / dt))
+                    r_vels.append(abs((valid_frames[k]["roll"] - valid_frames[k - 1]["roll"]) / dt))
+            head_sway = float(np.mean(p_vels) + np.mean(y_vels) + np.mean(r_vels))
+        else:
+            head_sway = 0.0
 
         # Assemble features matching FEATURE_COLS order:
         feature_dict = {
